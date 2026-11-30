@@ -5,15 +5,18 @@ import path from 'node:path'
 import log from '@/utils/logger'
 
 import type {
+	IncludeExpansion,
 	LoadIncludeFileOptions,
 	ProcessingOptions,
 	ReadIncludeFileOptions,
 	ResolveIncludeMatchOptions,
+	SourceSpan,
 } from './types'
 
 import { resolveIncludePath, stripMeta } from './path-utils'
 import { includesRE, rangeRE, regionRE } from './patterns'
 import { findRegion } from './regions'
+import { appendSourceSpans } from './source-spans'
 
 /**
  * Applies region selection to file content, returning the matched region's lines.
@@ -88,7 +91,8 @@ function loadIncludeFile({
 	range,
 	hasMeta,
 	processingOptions,
-}: LoadIncludeFileOptions): string {
+	trackSources,
+}: LoadIncludeFileOptions): IncludeExpansion {
 	if (!fs.existsSync(includePath)) {
 		throw new Error(`File not found: ${includePath}`)
 	}
@@ -96,16 +100,21 @@ function loadIncludeFile({
 	const { filePath, includes, srcDir } = processingOptions
 	const fileContent = readIncludeFile({ hasMeta, includePath, range, region })
 	includes.push(includePath)
+	const spans = trackSources ? [{ end: fileContent.length, sourcePath: includePath, start: 0 }] : undefined
 
 	// oxlint-disable-next-line no-use-before-define
-	return processIncludes({ content: fileContent, filePath, includes, srcDir })
+	return processIncludes({ content: fileContent, filePath, includes, srcDir }, spans)
 }
 
 /**
  * Resolves and loads the content for a single include match, registering it in the includes list.
- * @returns The resolved (and recursively processed) file content, or the fallback string on error.
+ * @returns The recursively expanded file, or undefined on error.
  */
-function resolveIncludeMatch({ fallback, rawPath, processingOptions }: ResolveIncludeMatchOptions): string {
+function resolveIncludeMatch({
+	rawPath,
+	processingOptions,
+	trackSources,
+}: ResolveIncludeMatchOptions): IncludeExpansion | undefined {
 	const { srcDir, filePath } = processingOptions
 	const range = rangeRE.exec(rawPath)
 	const region = regionRE.exec(rawPath)
@@ -114,25 +123,54 @@ function resolveIncludeMatch({ fallback, rawPath, processingOptions }: ResolveIn
 
 	try {
 		const includePath = resolveIncludePath({ filePath, rawPath: cleanPath, srcDir })
-		return loadIncludeFile({ hasMeta, includePath, processingOptions, range, region })
+		return loadIncludeFile({ hasMeta, includePath, processingOptions, range, region, trackSources })
 	} catch {
 		log.warn(`[remark-include] Include file not found: ${cleanPath}`)
-		return fallback
+		return undefined
 	}
 }
 
 /**
  * Processes `<!-- @include: -->` directives in markdown content recursively.
  * @param options - Processing options including source directory, content, file path, and includes list.
- * @returns The content string with all include directives replaced.
+ * @param inputSpans - Source locations to retain across replacement, when requested.
+ * @returns The expanded content and optional source locations.
  */
-function processIncludes(options: ProcessingOptions): string {
-	return options.content.replace(includesRE, (fallback: string, rawPath: string) => {
-		if (rawPath.length === 0) {
-			return fallback
-		}
-		return resolveIncludeMatch({ fallback, processingOptions: options, rawPath })
-	})
+function processIncludes(options: ProcessingOptions, inputSpans?: SourceSpan[]): IncludeExpansion {
+	const spans: SourceSpan[] | undefined = inputSpans === undefined ? undefined : []
+	let cursor = 0
+	let shift = 0
+	const content = options.content.replace(
+		includesRE,
+		(fallback: string, rawPath: string, index: number) => {
+			const include =
+				rawPath.length === 0
+					? undefined
+					: resolveIncludeMatch({
+							processingOptions: options,
+							rawPath,
+							trackSources: inputSpans !== undefined,
+						})
+			if (include === undefined) {
+				return fallback
+			}
+			if (spans !== undefined && inputSpans !== undefined && include.spans !== undefined) {
+				appendSourceSpans(spans, inputSpans, { end: index, shift, start: cursor })
+				appendSourceSpans(spans, include.spans, {
+					end: include.content.length,
+					shift: index + shift,
+					start: 0,
+				})
+				cursor = index + fallback.length
+				shift += include.content.length - fallback.length
+			}
+			return include.content
+		},
+	)
+	if (spans !== undefined && inputSpans !== undefined) {
+		appendSourceSpans(spans, inputSpans, { end: options.content.length, shift, start: cursor })
+	}
+	return { content, spans }
 }
 
 export default processIncludes

@@ -220,6 +220,43 @@ And the link in the generated `llms.txt` will display the page description:
 
 <!-- markdownlint-restore -->
 
+#### Transform Markdown links
+
+<!-- spell-checker:words autolinks -->
+
+Use `transformLink` when a link's original destination differs from where you publish its target. For example, if `docs/guide/overview.md` includes `OVERVIEW.md` from the repository root, you can point the `./DETAILS.md` link in `OVERVIEW.md` to the published details guide.
+
+```ts
+// docs/.vitepress/config.ts
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vitepress'
+import llmstxt from 'vitepress-plugin-llms'
+
+const overviewSource = fileURLToPath(new URL('../../OVERVIEW.md', import.meta.url))
+
+export default defineConfig({
+  base: '/docs/',
+  vite: {
+    plugins: [
+      llmstxt({
+        transformLink(url, { sourcePath, outputPath }) {
+          if (sourcePath === overviewSource && outputPath === 'guide/overview.md' && url === './DETAILS.md') {
+            return '/docs/guide/details.md'
+          }
+          return undefined
+        },
+      }),
+    ],
+  },
+})
+```
+
+The hook runs on reference definitions and parsed inline links, including CommonMark autolinks. For example, an email autolink is passed as a `mailto:` URL. If an image reference shares a definition, changing that definition's URL with the hook also changes the image's destination. Return `undefined` to keep the original URL.
+
+`sourcePath` is the absolute filesystem path of the file containing the link or definition, including files read through `@include`. `outputPath` is the page's planned Markdown path relative to the output directory, with forward slashes. It reflects VitePress rewrites and the conversion of `guide/index.md` to `guide.md`. The hook receives this path even when a standalone Markdown file is disabled or filtered out.
+
+The per-page Markdown and `llms-full.txt` share the transformed body. To target the same destination from both files, return an absolute URL or a root-relative URL that includes the site's `base`. VitePress HTML and generated table-of-contents links use their usual URLs.
+
 ### Extended markup for content management
 
 #### Embedding content specifically for LLMs with `<llm-only>` tag
@@ -323,7 +360,7 @@ Here is a list of less popular but no less cool projects that were the first to 
 | [**shadcn/vue**](https://shadcn-vue.com/)                |     [![Stars](https://img.shields.io/github/stars/unovue/shadcn-vue?style=flat&label=%E2%AD%90&labelColor=FAFAFA&color=212121)](https://github.com/unovue/shadcn-vue)     |      [llms.txt](https://shadcn-vue.com/llms.txt)      |      [llms-full.txt](https://shadcn-vue.com/llms-full.txt)      |
 | [**Fantastic-admin**](https://fantastic-admin.hurui.me/) | [![Stars](https://img.shields.io/github/stars/fantastic-admin/basic?style=flat&label=%E2%AD%90&labelColor=FAFAFA&color=212121)](https://github.com/fantastic-admin/basic) | [llms.txt](https://fantastic-admin.hurui.me/llms.txt) | [llms-full.txt](https://fantastic-admin.hurui.me/llms-full.txt) |
 | [**Vue Macros**](https://vue-macros.dev/)                | [![Stars](https://img.shields.io/github/stars/vue-macros/vue-macros?style=flat&label=%E2%AD%90&labelColor=FAFAFA&color=212121)](https://github.com/vue-macros/vue-macros) |      [llms.txt](https://vue-macros.dev/llms.txt)      |      [llms-full.txt](https://vue-macros.dev/llms-full.txt)      |
-| [**oRPC**](https://orpc.dev/)                            |        [![Stars](https://img.shields.io/github/stars/middleapi/orpc?style=flat&label=%E2%AD%90&labelColor=FAFAFA&color=212121)](https://github.com/middleapi/orpc)        |      [llms.txt](https://orpc.dev/llms.txt)            |      [llms-full.txt](https://orpc.dev/llms-full.txt)            |
+| [**oRPC**](https://orpc.dev/)                            |        [![Stars](https://img.shields.io/github/stars/middleapi/orpc?style=flat&label=%E2%AD%90&labelColor=FAFAFA&color=212121)](https://github.com/middleapi/orpc)        |         [llms.txt](https://orpc.dev/llms.txt)         |         [llms-full.txt](https://orpc.dev/llms-full.txt)         |
 | [**tsdown**](https://tsdown.dev/)                        |       [![Stars](https://img.shields.io/github/stars/rolldown/tsdown?style=flat&label=%E2%AD%90&labelColor=FAFAFA&color=212121)](https://github.com/rolldown/tsdown)       |        [llms.txt](https://tsdown.dev/llms.txt)        |        [llms-full.txt](https://tsdown.dev/llms-full.txt)        |
 | [**GramIO**](https://gramio.dev/)                        |       [![Stars](https://img.shields.io/github/stars/gramiojs/gramio?style=flat&label=%E2%AD%90&labelColor=FAFAFA&color=212121)](https://github.com/gramiojs/gramio)       |        [llms.txt](https://gramio.dev/llms.txt)        |        [llms-full.txt](https://gramio.dev/llms-full.txt)        |
 

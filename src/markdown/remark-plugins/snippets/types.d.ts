@@ -1,12 +1,27 @@
+import type { Definition, Link } from 'mdast'
+
 export interface IncludeOptions {
 	/** Source directory for resolving @ prefixed paths */
 	srcDir: string
+	linkSources?: WeakMap<Definition | Link, string> | undefined
+	sourcePath?: string | undefined
 }
 
-export interface ProcessingOptions extends IncludeOptions {
+export interface ProcessingOptions extends Pick<IncludeOptions, 'srcDir'> {
 	content: string
 	filePath: string
 	includes: string[]
+}
+
+export interface SourceSpan {
+	start: number
+	end: number
+	sourcePath: string
+}
+
+export interface IncludeExpansion {
+	content: string
+	spans: SourceSpan[] | undefined
 }
 
 export interface ResolveIncludePathOptions {
@@ -39,12 +54,11 @@ export interface ReadIncludeFileOptions {
 }
 
 export interface ResolveIncludeMatchOptions {
-	/** The original matched string, returned unchanged on failure. */
-	fallback: string
 	/** The raw include path extracted from the directive. */
 	rawPath: string
 	/** Processing options passed down from processIncludes. */
 	processingOptions: ProcessingOptions
+	trackSources: boolean
 }
 
 export interface LoadIncludeFileOptions {
@@ -58,6 +72,7 @@ export interface LoadIncludeFileOptions {
 	hasMeta: boolean
 	/** Processing options for recursive include resolution. */
 	processingOptions: ProcessingOptions
+	trackSources: boolean
 }
 
 export interface BuildSnippetNodeOptions {

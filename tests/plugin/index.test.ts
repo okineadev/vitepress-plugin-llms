@@ -3,6 +3,7 @@ import type { Plugin } from 'vitepress'
 
 // Spell-checker:words awesomeproject myproject otherdocs
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
+import dedent from 'dedent'
 
 import mockedFs from '../mocks/fs'
 import fakeIndexMd from '../test-assets/index.md'
@@ -15,6 +16,7 @@ await mock.module('node:fs/promises', () => mockedFs)
 import path from 'node:path'
 
 import type { VitePressConfig } from '@/internal-types'
+import type { LlmstxtSettings, MarkdownLinkTransform } from '@/types'
 
 // Import the module under test AFTER mocking its dependencies
 // oxlint-disable-next-line typescript/prefer-ts-expect-error typescript/ban-ts-comment
@@ -308,6 +310,156 @@ This is a test page.`
 				expect(pageResult).toBeNull()
 			})
 		})
+	})
+
+	describe('transformLink', () => {
+		const body = dedent`
+			# [Guide](./old.md)
+
+			[Inline](./old.md "Title"), [source][project], and ![icon][project].
+
+			[project]: ./repository/ "Source"
+
+			<hello@example.org> and [Leave](https://example.org/keep).
+
+			\`[Code](./code.md)\` and ![Direct](./image.png).
+		`
+
+		async function build(
+			settings: LlmstxtSettings,
+			sourcePath = path.join(workDir, 'guide', 'index.md'),
+		): Promise<{
+			full: string | undefined
+			index: string | undefined
+			page: string | undefined
+			sourcePath: string
+		}> {
+			writeFile.mockClear()
+			const [collect, output] = llmstxt(settings)
+			// @ts-expect-error
+			output.configResolved(mockConfig)
+			// @ts-expect-error
+			await collect.transform('# Home', path.join(workDir, 'index.md'))
+			// @ts-expect-error
+			await collect.transform(body, sourcePath)
+			// @ts-expect-error
+			await output.generateBundle()
+			const content = (name: string): string | undefined => {
+				const target = path.join(mockConfig.vitepress.outDir, name)
+				const written = writeFile.mock.calls.find(([filename]) => filename === target)?.[1]
+				return typeof written === 'string' ? written : undefined
+			}
+			return {
+				full: content('llms-full.txt'),
+				index: content('llms.txt'),
+				page: content('guide.md'),
+				sourcePath,
+			}
+		}
+
+		it.serial('rewrites the shared body and preserves the table of contents', async () => {
+			const baseline = await build({})
+			const urls: Record<string, string> = {
+				'./old.md': '/new.md',
+				'./repository/': '',
+				'mailto:hello@example.org': 'https://example.org/contact',
+			}
+			const transformLink = mock<MarkdownLinkTransform>((url) => urls[url])
+			const { full, index, page, sourcePath } = await build({ transformLink })
+			const context = { outputPath: 'guide.md', sourcePath }
+			expect(transformLink.mock.calls).toEqual([
+				['./old.md', context],
+				['./old.md', context],
+				['./repository/', context],
+				['mailto:hello@example.org', context],
+				['https://example.org/keep', context],
+			])
+			for (const content of [full, page]) {
+				expect(content).toContain('[Inline](/new.md "Title")')
+				expect(content).toContain('[project]: <> "Source"')
+				expect(content).toContain('![icon][project]')
+				expect(content).toContain('[hello@example.org](https://example.org/contact)')
+				expect(content).toContain('[Leave](https://example.org/keep)')
+				expect(content).toContain('`[Code](./code.md)` and ![Direct](./image.png)')
+			}
+			for (const content of [baseline.full, baseline.page]) {
+				expect(content).toContain('[Inline](./old.md "Title")')
+				expect(content).toContain('[project]: ./repository/ "Source"')
+			}
+			expect(index).toContain('[Guide](./old.md)')
+			expect(index).toBe(baseline.index)
+		})
+
+		it.serial(
+			'uses the planned page path for bundle-only builds and skips table-of-contents-only builds',
+			async () => {
+				const transformLink = mock<MarkdownLinkTransform>((url) => url)
+				const { full, page, sourcePath } = await build({
+					generateLLMFriendlyDocsForEachPage: false,
+					transformLink,
+				})
+				expect(page).toBeUndefined()
+				expect(full).toContain('[Inline](./old.md "Title")')
+				expect(transformLink).toHaveBeenCalledWith('./old.md', { outputPath: 'guide.md', sourcePath })
+				transformLink.mockClear()
+				const output = await build({
+					generateLLMFriendlyDocsForEachPage: false,
+					generateLLMsFullTxt: false,
+					transformLink,
+				})
+				expect(transformLink).not.toHaveBeenCalled()
+				expect(output.index).toContain('[Guide](./old.md)')
+			},
+		)
+
+		it.serial('propagates callback exceptions to the build', async () => {
+			const cause = new Error('Could not transform link')
+			const failure = await build({
+				transformLink() {
+					throw cause
+				},
+			}).catch((error: unknown) => error)
+			expect(failure).toBe(cause)
+		})
+
+		it.serial('preserves URLs when a JavaScript callback returns a non-string', async () => {
+			const baseline = await build({})
+			// Simulate a callback from a JavaScript config without a type check.
+			const transformLink = (): string => null as unknown as string
+			expect(await build({ transformLink })).toEqual(baseline)
+		})
+
+		for (const version of [1, 2]) {
+			it.serial(
+				`uses the first matching route source with the VitePress ${version} config shape`,
+				async () => {
+					const generated = path.join(workDir, 'guide', 'sample.md')
+					const routes = [
+						{
+							fullPath: generated,
+							params: { name: 'sample' },
+							path: 'guide/sample.md',
+							route: 'guide/[name].md',
+						},
+						{
+							fullPath: generated,
+							params: { slug: 'sample' },
+							path: 'guide/sample.md',
+							route: 'guide/[slug].md',
+						},
+					]
+					Object.assign(mockConfig.vitepress, {
+						dynamicRoutes: version === 1 ? { routes } : routes,
+					})
+					const transformLink = mock<MarkdownLinkTransform>((url) => url)
+					await build({ transformLink }, generated)
+					expect(transformLink).toHaveBeenCalledWith('./old.md', {
+						outputPath: 'guide/sample.md',
+						sourcePath: path.join(workDir, 'guide', '[name].md'),
+					})
+				},
+			)
+		}
 	})
 
 	describe('generateBundle', () => {

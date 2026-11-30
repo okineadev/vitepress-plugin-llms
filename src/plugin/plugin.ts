@@ -39,6 +39,7 @@ function resolveSettings(userSettings: LlmstxtSettings): Required<LlmstxtSetting
 		ignoreFilesPerOutput: {},
 		injectLLMHint: true,
 		stripHTML: true,
+		transformLink: undefined,
 		workDir: undefined,
 		...userSettings,
 	} as Required<LlmstxtSettings>

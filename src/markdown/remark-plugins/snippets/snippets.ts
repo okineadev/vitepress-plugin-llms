@@ -1,4 +1,4 @@
-import type { Code } from 'mdast'
+import type { Code, Text } from 'mdast'
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -82,45 +82,78 @@ function resolveSnippetPath({
 		: path.resolve(path.dirname(filePath), tokenFilePath)
 }
 
+function loadSnippet(
+	rawPath: string,
+	token: ReturnType<typeof rawPathToToken>,
+	{ srcDir, filePath, includes }: ProcessingOptions,
+): Code {
+	const snippetPath = resolveSnippetPath({
+		cleanPath: rawPath,
+		filePath,
+		srcDir,
+		tokenFilePath: token.filepath,
+	})
+
+	if (!fs.existsSync(snippetPath)) {
+		throw new Error(`Snippet file not found: ${snippetPath}`)
+	}
+
+	return buildSnippetNode({ includes, region: token.region, snippetPath, token })
+}
+
+function processSnippetMatch(match: RegExpExecArray, options: ProcessingOptions): Code | Text {
+	const [fallback] = match
+	const rawPath = match.groups?.['path']?.trim() ?? ''
+
+	if (rawPath.length === 0) {
+		return { type: 'text', value: fallback }
+	}
+
+	const pathToParse = rawPath.startsWith('@') ? rawPath.slice(1) : rawPath
+	const token = rawPathToToken(pathToParse)
+
+	try {
+		return loadSnippet(rawPath, token, options)
+	} catch {
+		log.warn(`[remark-include] Snippet file not found: ${rawPath}`)
+		return { type: 'text', value: fallback }
+	}
+}
+
+// oxlint-disable-next-line max-params
+function appendUnmatchedText(
+	nodes: (Code | Text)[],
+	content: string,
+	startIndex: number,
+	endIndex: number,
+): void {
+	const value = content.slice(startIndex, endIndex)
+
+	if (value.length > 0) {
+		nodes.push({ type: 'text', value })
+	}
+}
+
 /**
  * Processes `<<< ` snippet directives in markdown content (VitePress-style).
  * @param options - Processing options including source directory, content, file path, and includes list.
- * @returns A `Code` mdast node if a snippet was found, otherwise undefined.
+ * @returns Processed snippet and text nodes, or undefined if no snippet was found.
  */
-function processSnippets({ srcDir, content, filePath, includes }: ProcessingOptions): Code | undefined {
-	let codeNode: Code | undefined
+function processSnippets(options: ProcessingOptions): (Code | Text)[] | undefined {
+	const nodes: (Code | Text)[] = []
+	let lastIndex = 0
 
-	// oxlint-disable-next-line max-statements
-	content.replace(snippetRE, (fallback: string, rawPath: string) => {
-		if (rawPath.length === 0) {
-			return fallback
-		}
+	snippetRE.lastIndex = 0
+	for (const match of options.content.matchAll(snippetRE)) {
+		const matchIndex = match.index
+		appendUnmatchedText(nodes, options.content, lastIndex, matchIndex)
+		nodes.push(processSnippetMatch(match, options))
+		lastIndex = matchIndex + match[0].length
+	}
 
-		const cleanPath = rawPath.trim()
-		const pathToParse = cleanPath.startsWith('@') ? cleanPath.slice(1) : cleanPath
-		const token = rawPathToToken(pathToParse)
+	appendUnmatchedText(nodes, options.content, lastIndex, options.content.length)
 
-		try {
-			const snippetPath = resolveSnippetPath({
-				cleanPath,
-				filePath,
-				srcDir,
-				tokenFilePath: token.filepath,
-			})
-
-			if (!fs.existsSync(snippetPath)) {
-				throw new Error(`Snippet file not found: ${snippetPath}`)
-			}
-
-			codeNode = buildSnippetNode({ includes, region: token.region, snippetPath, token })
-		} catch {
-			log.warn(`[remark-include] Snippet file not found: ${rawPath}`)
-		}
-
-		return fallback
-	})
-
-	return codeNode
+	return nodes.length > 0 ? nodes : undefined
 }
 
 export default processSnippets

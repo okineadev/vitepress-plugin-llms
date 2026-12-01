@@ -133,11 +133,12 @@ describe('remark-include simple test', () => {
 	})
 
 	it('should handle regions', async () => {
-		const fileContent = `Before region
-<!-- #region test -->
-Inside region content
-<!-- #endregion test -->
-After region`
+		const fileContent = dedent`
+		  Before region
+          <!-- #region test -->
+          Inside region content
+          <!-- #endregion test -->
+          After region`
 
 		mockReadFileSync.mockReturnValue(fileContent)
 
@@ -226,6 +227,33 @@ describe('remark-include code snippets', () => {
 		expect(mockReadFileSync).toHaveBeenCalledTimes(1)
 	})
 
+	it('should process consecutive snippets and preserve text after them', async () => {
+		mockReadFileSync
+			.mockReturnValueOnce('<script setup lang="ts"></script>')
+			.mockReturnValueOnce('export interface ComponentProps {}')
+
+		const processor = remark().use(
+			remarkInclude({
+				srcDir: '/test',
+			}),
+		)
+
+		const markdown = dedent`\
+		  ::: code-group
+
+          <<< @/Component.vue
+          <<< @/Component.types.ts
+
+          :::`
+		const result = await processor.process(markdown)
+		const output = String(result)
+
+		expect(output).toContain('<script setup lang="ts"></script>')
+		expect(output).toContain('export interface ComponentProps {}')
+		expect(output).toContain(':::')
+		expect(mockReadFileSync).toHaveBeenCalledTimes(2)
+	})
+
 	it('should handle snippet with custom language', async () => {
 		const code = `print("Hello Python!")`
 		mockReadFileSync.mockReturnValue(code)
@@ -303,13 +331,14 @@ describe('remark-include code snippets', () => {
 	})
 
 	it('should handle snippet with regions', async () => {
-		const code = `// Before region
-// #region auth
-function login(user) {
-  return authenticate(user);
-}
-// #endregion auth
-// After region`
+		const code = dedent`\
+		  // Before region
+          // #region auth
+          function login(user) {
+            return authenticate(user);
+          }
+          // #endregion auth
+          // After region`
 
 		mockReadFileSync.mockReturnValue(code)
 
@@ -334,15 +363,16 @@ function login(user) {
 	})
 
 	it('should handle snippet with all options', async () => {
-		const code = `// #region utils
-function add(a, b) {
-  return a + b;
-}
+		const code = dedent`\
+          // #region utils
+          function add(a, b) {
+            return a + b;
+          }
 
-function multiply(a, b) {
-  return a * b;
-}
-// #endregion utils`
+          function multiply(a, b) {
+            return a * b;
+          }
+          // #endregion utils`
 
 		mockReadFileSync.mockReturnValue(code)
 
@@ -451,12 +481,13 @@ function multiply(a, b) {
 	})
 
 	it('should handle HTML region markers in snippets', async () => {
-		const htmlCode = `<div>
-<!-- #region content -->
-<h1>Title</h1>
-<p>Content here</p>
-<!-- #endregion content -->
-</div>`
+		const htmlCode = dedent`\
+		  <div>
+		  <!-- #region content -->
+		  <h1>Title</h1>
+		  <p>Content here</p>
+		  <!-- #endregion content -->
+		  </div>`
 
 		mockReadFileSync.mockReturnValue(htmlCode)
 
@@ -480,16 +511,17 @@ function multiply(a, b) {
 	})
 
 	it('should handle CSS region markers in snippets', async () => {
-		const cssCode = `/* #region layout */
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-}
-/* #endregion layout */
+		const cssCode = dedent`\
+		  /* #region layout */
+		  .container {
+		    max-width: 1200px;
+		    margin: 0 auto;
+		  }
+		  /* #endregion layout */
 
-.other-styles {
-  color: red;
-}`
+		  .other-styles {
+		    color: red;
+		  }`
 
 		mockReadFileSync.mockReturnValue(cssCode)
 

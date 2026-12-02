@@ -13,8 +13,8 @@ function matchDynamicRewrite(file: string, pattern: string, replacement: string)
 		const matcher = match(pattern)
 		const result = matcher(file)
 		if (result !== false) {
-			const compileReplacement = compile(replacement)
-			return compileReplacement(result.params)
+			const compileReplacement = compile(`/${replacement}`, { validate: false })
+			return compileReplacement(result.params).slice(1)
 		}
 	} catch {
 		// Ignore invalid patterns, as VitePress does.

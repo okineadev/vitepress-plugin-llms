@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { resolvePageURL } from '@/utils/vitepress-rewrites'
+import { resolveOutputFilePath, resolvePageURL } from '@/utils/vitepress-rewrites'
 import { resolveMarkdownPageURL } from '@/vitepress-components/utils'
 
 describe('resolvePageURL', () => {
@@ -17,6 +17,16 @@ describe('resolvePageURL', () => {
 	it('does not change other .md files', () => {
 		expect(resolvePageURL('foo/bar.md')).toBe('foo/bar.md')
 		expect(resolvePageURL('/bar.md')).toBe('/bar.md')
+	})
+})
+
+describe('resolveOutputFilePath', () => {
+	it('preserves separators when rewriting a repeated parameter', () => {
+		expect(
+			resolveOutputFilePath('/project/docs/guide/icons.md', '/project', {
+				'docs/:splat*': ':splat*',
+			}),
+		).toBe('/project/guide/icons.md')
 	})
 })
 

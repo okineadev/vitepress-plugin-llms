@@ -1,4 +1,4 @@
-import type { Node, Root } from 'mdast'
+import type { Definition, Link, Node, Root } from 'mdast'
 import type { Processor } from 'unified'
 
 import { remark } from 'remark'
@@ -9,14 +9,22 @@ import remarkPlease from '@/markdown/remark-plugins/remark-please'
 import remarkReplaceImageUrls from '@/markdown/remark-plugins/replace-image-urls'
 import remarkInclude from '@/markdown/remark-plugins/snippets'
 
-function createMarkdownProcessor(
-	workDir: string,
-	imageMap: Map<string, string>,
-	stripHTML: boolean,
-): Processor<Root, Root, Root, Root, string> {
+function createMarkdownProcessor({
+	workDir,
+	imageMap,
+	stripHTML,
+	linkSources,
+	sourcePath,
+}: {
+	workDir: string
+	imageMap: Map<string, string>
+	stripHTML: boolean
+	linkSources: WeakMap<Definition | Link, string> | undefined
+	sourcePath: string
+}): Processor<Root, Root, Root, Root, string> {
 	const processor = remark()
 		.use(remarkFrontmatter)
-		.use(remarkInclude({ srcDir: workDir }))
+		.use(remarkInclude({ linkSources, sourcePath, srcDir: workDir }))
 		.use(remarkPlease('unwrap', 'llm-only'))
 		.use(remarkPlease('remove', 'llm-exclude'))
 		.use(remarkReplaceImageUrls(imageMap))

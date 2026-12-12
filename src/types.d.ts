@@ -40,6 +40,20 @@ interface TemplateVariables {
 
 type CustomTemplateVariables = Record<string, string | undefined>
 
+/** The source of a Markdown link and the page that contains it. */
+export interface MarkdownLinkContext {
+	/** Absolute filesystem path of the file containing the link or definition, including an included file. */
+	sourcePath: string
+	/**
+	 * The planned page Markdown path relative to the output directory, with forward slashes.
+	 * This includes VitePress rewrites and nested `index.md` folding, and omits the site base and domain.
+	 */
+	outputPath: string
+}
+
+/** Return a Markdown link destination, or `undefined` to keep the original destination. */
+export type MarkdownLinkTransform = (url: string, context: MarkdownLinkContext) => string | undefined
+
 export interface LlmstxtSettings extends TemplateVariables {
 	/**
 	 * The domain that will be appended to the beginning of URLs in `llms.txt` and in the context of other files
@@ -92,6 +106,14 @@ export interface LlmstxtSettings extends TemplateVariables {
 	 * @default true
 	 */
 	stripHTML?: boolean
+
+	/**
+	 * Transform inline links and reference definitions in the Markdown body
+	 * shared by per-page Markdown files and `llms-full.txt`. The callback receives the parsed URL.
+	 * It runs once per link or definition for each prepared page, before per-output filtering.
+	 * @see {@link MarkdownLinkContext}
+	 */
+	transformLink?: MarkdownLinkTransform | undefined
 
 	/**
 	 * Whether to insert invisible text linking to llms.txt and llms-full.txt on the main page.

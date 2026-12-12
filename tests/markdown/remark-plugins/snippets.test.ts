@@ -20,12 +20,135 @@ await mock.module('node:fs', () => ({
 import dedent from 'dedent'
 import path from 'node:path'
 
+import type { PreparedFile } from '@/internal-types'
+import type { MarkdownLinkContext, MarkdownLinkTransform } from '@/types'
+
 // Import after mocking
 // oxlint-disable-next-line typescript/prefer-ts-expect-error typescript/ban-ts-comment
 // @ts-ignore
 import remarkInclude from '@/markdown/remark-plugins/snippets'
+import prepareMarkdownFiles from '@/plugin/hooks/prepare-markdown'
 
 const workDir = path.resolve('docs')
+
+describe('link sources in Markdown includes', () => {
+	const hostPath = path.join(workDir, 'overview', 'white-paper.md')
+	const config = {
+		vitepress: {
+			dynamicRoutes: { fileToModulesMap: {}, routes: [] },
+			srcDir: workDir,
+			userConfig: { rewrites: { 'overview/white-paper.md': 'guide/paper/index.md' } },
+		},
+	}
+	const outputPath = 'guide/paper.md'
+	const context = (sourcePath: string): MarkdownLinkContext => ({ outputPath, sourcePath })
+
+	async function prepare(value: string, transformLink?: MarkdownLinkTransform): Promise<PreparedFile[]> {
+		return prepareMarkdownFiles({
+			bundle: {},
+			config,
+			mdFiles: new Map([[hostPath, value]]),
+			settings: {
+				generateLLMFriendlyDocsForEachPage: true,
+				generateLLMsFullTxt: true,
+				stripHTML: true,
+				transformLink,
+				workDir,
+			},
+		})
+	}
+
+	it.serial('uses the actual source of host, included, and nested links', async () => {
+		mockExistsSync.mockReturnValue(true)
+		mockReadFileSync.mockReset()
+		mockReadFileSync
+			.mockReturnValueOnce(dedent`
+				[Comparison](./COMPARISON.md "Compare") and [the source][source].
+
+				[source]: ./packages/compiler/src/ "Source"
+
+				<!-- @include: @/nested.md{2,2} -->
+
+				<!-- @include: @/regions.md#selected -->
+
+				[<!-- @include: @/label.txt -->](./assembled.md)
+
+				<llm-only>
+
+				[Only](./only.md)
+
+				</llm-only>
+
+				<llm-exclude>
+
+				[Exclude](./exclude.md)
+
+				</llm-exclude>
+			`)
+			.mockReturnValueOnce(
+				'Outside the line range\n[Nested](./nested-target.md)\nOutside the line range',
+			)
+			.mockReturnValueOnce(
+				'<!-- #region selected -->\n[Region](./region-target.md)\n<!-- #endregion -->',
+			)
+			.mockReturnValueOnce('Assembled')
+		const urls: Record<string, string> = {
+			'./COMPARISON.md': '/overview/comparison',
+			'./packages/compiler/src/': 'https://example.org/compiler/src/',
+		}
+		const transformLink = mock<MarkdownLinkTransform>((url) => urls[url])
+		const [page] = await prepare(
+			'# [Title](./title.md)\n\n<!-- @include: ../../WHITEPAPER.md -->',
+			transformLink,
+		)
+		const externalPath = path.resolve('WHITEPAPER.md')
+		expect(transformLink.mock.calls).toEqual([
+			['./title.md', context(hostPath)],
+			['./COMPARISON.md', context(externalPath)],
+			['./packages/compiler/src/', context(externalPath)],
+			['./nested-target.md', context(path.join(workDir, 'nested.md'))],
+			['./region-target.md', context(path.join(workDir, 'regions.md'))],
+			['./assembled.md', context(externalPath)],
+			['./only.md', context(externalPath)],
+		])
+		expect(page?.file.content).toContain('[Comparison](/overview/comparison "Compare")')
+		expect(page?.file.content).toContain('[source]: https://example.org/compiler/src/ "Source"')
+		expect(page?.title).toBe('[Title](./title.md)')
+	})
+
+	it.serial('accounts for the BOM before a nested link', async () => {
+		mockExistsSync.mockReturnValue(true)
+		mockReadFileSync.mockReset()
+		mockReadFileSync
+			.mockReturnValueOnce('\uFEFF<!-- @include: @/nested.md -->')
+			.mockReturnValueOnce('[Link](./to.md)')
+		const transformLink = mock<MarkdownLinkTransform>((url) => url)
+		await prepare('<!-- @include: ../../outer.txt -->', transformLink)
+		expect(transformLink.mock.calls).toEqual([['./to.md', context(path.join(workDir, 'nested.md'))]])
+	})
+
+	for (const [container, first, continuation] of [
+		['blockquote', '> ', '> '],
+		['list item', '-\t', '\t'],
+	] as const) {
+		it.serial(`keeps source locations through a second include pass in a ${container}`, async () => {
+			mockExistsSync.mockReturnValue(true)
+			mockReadFileSync.mockReset()
+			mockReadFileSync
+				.mockReturnValueOnce(
+					`# Outer\r\n\r\n${first}<div>\r\n${continuation}<!-- @<!-- @include: @/macro.txt --> @/empty.txt -->\r\n${continuation}<!-- @include: @/external.md -->`,
+				)
+				.mockReturnValueOnce('include:')
+				.mockReturnValueOnce('[Link](./target.md)')
+				.mockReturnValueOnce('')
+			const transformLink = mock<MarkdownLinkTransform>((url) => url)
+			await prepare('<!-- @include: ../../outer.md -->', transformLink)
+			expect(transformLink.mock.calls).toEqual([
+				['./target.md', context(path.join(workDir, 'external.md'))],
+			])
+		})
+	}
+})
 
 describe('remark-include simple test', () => {
 	beforeEach(() => {

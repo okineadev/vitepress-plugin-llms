@@ -55,9 +55,17 @@ describe('generateTOC', () => {
 			sidebarConfig: [{ items: [{ link: '/guide' }, { link: '/guide/index.html' }], text: 'Guide' }],
 		})
 
-		expect(toc).toBe(
-			'## Guide\n\n- [First](/guide/index.md)\n- [First](/guide/index.md)\n\n## Other\n\n- [Title](/foo.md)\n',
-		)
+		expect(toc).toMatchInlineSnapshot(`
+		  "## Guide
+
+		  - [First](/guide/index.md)
+		  - [First](/guide/index.md)
+
+		  ## Other
+
+		  - [Title](/foo.md)
+		  "
+		`)
 	})
 
 	it('resolves nested sections using their own base', async () => {
@@ -74,9 +82,17 @@ describe('generateTOC', () => {
 			],
 		})
 
-		expect(toc).toBe(
-			'## Guide\n\n- [Guide page](/docs/guide/foo.md)\n\n### Nested\n\n- [Title](/guide/foo.md)\n\n',
-		)
+		expect(toc).toMatchInlineSnapshot(`
+		  "## Guide
+
+		  - [Guide page](/docs/guide/foo.md)
+
+		  ### Nested
+
+		  - [Title](/guide/foo.md)
+
+		  "
+		`)
 	})
 
 	it.serial('organizes TOC based on sidebar configuration', async () => {

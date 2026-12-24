@@ -49,9 +49,9 @@ async function prepareMarkdownFiles({
 	config: VitePressConfig
 }): Promise<PreparedFile[]> {
 	const imageMap = extractImageMap(bundle)
+	const processor = createMarkdownProcessor(settings.workDir, imageMap, settings.stripHTML)
 	return Promise.all(
 		[...mdFiles].map(async ([file, content]) => {
-			const processor = createMarkdownProcessor(settings.workDir, imageMap, settings.stripHTML)
 			const processed = await processor.process({
 				cwd: settings.workDir,
 				path: file,

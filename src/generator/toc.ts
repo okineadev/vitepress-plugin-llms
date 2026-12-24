@@ -87,6 +87,12 @@ export function normalizeLinkPath(link: string): string {
 	return normalizedPath
 }
 
+function fileLinkPaths(filePath: string): string[] {
+	const normalized = normalizeLinkPath(filePath)
+	// A remaining .md suffix can also be omitted from a sidebar link.
+	return normalized.endsWith('.md') ? [normalized, normalized.slice(0, -'.md'.length)] : [normalized]
+}
+
 /**
  * Checks if a file path matches a sidebar path, handling various path formats.
  *
@@ -95,12 +101,53 @@ export function normalizeLinkPath(link: string): string {
  * @returns True if paths match, false otherwise
  */
 export function isPathMatch(filePath: string, sidebarPath: string): boolean {
-	const normalizedFilePath = normalizeLinkPath(filePath)
-	const normalizedSidebarPath = normalizeLinkPath(sidebarPath)
+	return fileLinkPaths(filePath).includes(normalizeLinkPath(sidebarPath))
+}
 
-	return (
-		normalizedFilePath === normalizedSidebarPath || normalizedFilePath === `${normalizedSidebarPath}.md`
-	)
+type FindSidebarFile = (link: string, base?: string) => PreparedFile | undefined
+
+function sidebarFilePath(file: PreparedFile): string {
+	return transformToPosixPath(stripExtPosix(file.path))
+}
+
+/**
+ * Index the filtered files once, relative to the root of this output.
+ * @param files - Files included in this output after filtering.
+ * @returns A lookup shared by all sections, including those with different bases.
+ */
+export function createSidebarFileLookup(files: PreparedFile[]): FindSidebarFile {
+	const index = new Map<string, PreparedFile>()
+	let needsBase = false
+	for (const file of files) {
+		const relative = sidebarFilePath(file)
+		needsBase ||= relative.startsWith('.') || relative.startsWith('/') || relative.includes('/..')
+		for (const key of fileLinkPaths(`/${relative}`)) {
+			// Several files can resolve to the same sidebar link. Preserve the first match.
+			if (!index.has(key)) {
+				index.set(key, file)
+			}
+		}
+	}
+
+	return (link, base = '') => {
+		const prefix = path.posix.join(base, '/')
+		const normalized = normalizeLinkPath(link)
+		if (prefix === '/') {
+			return index.get(normalized)
+		}
+
+		// Parent segments can escape the base, and an index can inherit a base's .md alias.
+		// In these cases the prefix must be applied before normalizing the file.
+		if (needsBase || prefix === './' || prefix.endsWith('.md/')) {
+			const originalPrefix = base.endsWith('/') ? base : `${base}/`
+			return files.find((file) => isPathMatch(originalPrefix + sidebarFilePath(file), link))
+		}
+
+		if (normalized === prefix.slice(0, -1)) {
+			return index.get('/')
+		}
+		return normalized.startsWith(prefix) ? index.get(normalized.slice(prefix.length - 1)) : undefined
+	}
 }
 
 interface ResolveLeafItemsOptions {
@@ -133,7 +180,7 @@ function isSidebarLinkIgnored(normalizedItemLink: string, ignorePatterns: Ignore
  * link matches {@link ResolveLeafItemsOptions.ignorePatterns} (intentional exclusion).
  *
  * @param items - Sidebar items to process
- * @param preparedFiles - Preprocessed file metadata used for matching links
+ * @param findFile - Lookup shared by all sections in this output
  * @param options - Configuration for link resolution
  * @param options.sectionBase - Base path defined at the current section level
  * @param options.base - Global/base fallback path for resolving links
@@ -144,7 +191,7 @@ function isSidebarLinkIgnored(normalizedItemLink: string, ignorePatterns: Ignore
  */
 async function resolveLeafItems(
 	items: DefaultTheme.SidebarItem[],
-	preparedFiles: PreparedFile[],
+	findFile: FindSidebarFile,
 	options: ResolveLeafItemsOptions,
 ): Promise<string[]> {
 	const { sectionBase, base, domain, linksExtension, ignorePatterns } = options
@@ -158,11 +205,7 @@ async function resolveLeafItems(
 			const normalizedItemLink = normalizeLinkPath(
 				path.posix.join(base, item.base ?? sectionBase, item.link),
 			)
-			const basePrefix = base.endsWith('/') ? base : `${base}/`
-			const matchingFile = preparedFiles.find((file) => {
-				const relativePath = `${basePrefix}${transformToPosixPath(stripExtPosix(file.path))}`
-				return isPathMatch(relativePath, normalizedItemLink)
-			})
+			const matchingFile = findFile(normalizedItemLink, base)
 
 			if (matchingFile) {
 				return generateTOCLink(matchingFile, {
@@ -277,7 +320,7 @@ interface ResolveNestedSectionsOptions {
  * {@link processSidebarSection}, and removes empty results.
  *
  * @param items - Sidebar items to inspect for nested sections
- * @param preparedFiles - Preprocessed file metadata used to resolve links
+ * @param findFile - Lookup shared by all sections in this output
  * @param options - Configuration for link resolution and heading depth
  * @param options.sectionBase - Base path defined at the current section level
  * @param options.base - Global/base fallback path for resolving links
@@ -288,7 +331,7 @@ interface ResolveNestedSectionsOptions {
  */
 async function resolveNestedSections(
 	items: DefaultTheme.SidebarItem[],
-	preparedFiles: PreparedFile[],
+	findFile: FindSidebarFile,
 	options: ResolveNestedSectionsOptions,
 ): Promise<string[]> {
 	const { sectionBase, base, depth, domain, headingPrefix, linksExtension, ignorePatterns } = options
@@ -301,7 +344,7 @@ async function resolveNestedSections(
 	const results = await Promise.all(
 		nestedItems.map(async (item) =>
 			// oxlint-disable-next-line no-use-before-define
-			processSidebarSection(item, preparedFiles, {
+			processSidebarSection(item, findFile, {
 				// oxlint-disable-next-line typescript/no-unnecessary-condition
 				base: item.base ?? sectionBase ?? base ?? '',
 				depth,
@@ -332,7 +375,7 @@ interface ProcessSidebarSectionOptions {
  * then combines them into a formatted markdown structure.
  *
  * @param section - Sidebar section to process
- * @param preparedFiles - Preprocessed file metadata used to resolve links
+ * @param findFile - Lookup shared by all sections in this output
  * @param options - Additional options for processing the section
  * @param options.domain - Optional domain used for absolute URL generation
  * @param options.linksExtension - Optional extension to append to generated links
@@ -343,7 +386,7 @@ interface ProcessSidebarSectionOptions {
 // oxlint-disable-next-line max-lines-per-function
 async function processSidebarSection(
 	section: DefaultTheme.SidebarItem,
-	preparedFiles: PreparedFile[],
+	findFile: FindSidebarFile,
 	options: ProcessSidebarSectionOptions = {},
 ): Promise<string> {
 	if (!section.items || !Array.isArray(section.items)) {
@@ -362,7 +405,7 @@ async function processSidebarSection(
 
 	const sectionBase = section.base ?? ''
 
-	const linkItems = await resolveLeafItems(section.items, preparedFiles, {
+	const linkItems = await resolveLeafItems(section.items, findFile, {
 		base,
 		domain,
 		ignorePatterns,
@@ -375,7 +418,7 @@ async function processSidebarSection(
 	)
 	const collapseIntoChild = linkItems.length === 0 && section.items.length === 1 && nestedItems.length === 1
 	const sectionHeading = [headingPrefix, section.text].filter(Boolean).join(' / ')
-	const nonEmptyNestedSections = await resolveNestedSections(section.items, preparedFiles, {
+	const nonEmptyNestedSections = await resolveNestedSections(section.items, findFile, {
 		base,
 		depth: collapseIntoChild || section.text === undefined ? depth : depth + 1,
 		domain,
@@ -478,9 +521,10 @@ async function generateFileEntries(
  * @returns Files not present in sidebar
  */
 function findUnsortedFiles(files: PreparedFile[], sidebarPaths: string[]): PreparedFile[] {
+	const listed = new Set(sidebarPaths.map((link) => normalizeLinkPath(link)))
 	return files.filter((file) => {
-		const relativePath = `/${transformToPosixPath(stripExtPosix(file.path))}`
-		return !sidebarPaths.some((sidebarPath) => isPathMatch(relativePath, sidebarPath))
+		const relativePath = `/${sidebarFilePath(file)}`
+		return !fileLinkPaths(relativePath).some((key) => listed.has(key))
 	})
 }
 
@@ -496,9 +540,16 @@ async function generateSectionTOC({
 	base,
 	ignorePatterns,
 }: GenerateSectionTOCOptions): Promise<string> {
+	const findFile = createSidebarFileLookup(files)
 	const results = await Promise.all(
 		sections.map(async (section) =>
-			processSidebarSection(section, files, { base, depth: 2, domain, ignorePatterns, linksExtension }),
+			processSidebarSection(section, findFile, {
+				base,
+				depth: 2,
+				domain,
+				ignorePatterns,
+				linksExtension,
+			}),
 		),
 	)
 

@@ -54,6 +54,7 @@ function configureDiscoveryLinks(
 	generateLLMsTxt: boolean,
 ): void {
 	const { transformHead } = config
+	const pagePaths = new Set(pagesFiles.map((file) => file.path))
 	/**
 	 * Adds discovery links to the existing page head.
 	 * @param context - The page being rendered.
@@ -63,7 +64,7 @@ function configureDiscoveryLinks(
 		const head = [...((await transformHead?.(context)) ?? [])]
 		const basePath = context.siteData.base.replace(/\/$/u, '')
 		const pagePath = resolvePageURL(context.page)
-		if (pagesFiles.some((file) => file.path === pagePath)) {
+		if (pagePaths.has(pagePath)) {
 			head.push(['link', { href: `${basePath}/${pagePath}`, rel: 'alternate', type: 'text/markdown' }])
 		}
 		if (generateLLMsTxt) {

@@ -6,8 +6,7 @@ import path from 'node:path'
 import type { LinksExtension, PreparedFile, VitePressConfig } from '@/internal-types'
 import type { LlmstxtSettings } from '@/types'
 
-import { collectPathsFromSidebarItems, flattenSidebarConfig, isPathMatch } from '@/generator/toc'
-import { stripExtPosix, transformToPosixPath } from '@/utils/file-utils'
+import { collectPathsFromSidebarItems, createSidebarFileLookup, flattenSidebarConfig } from '@/generator/toc'
 import { generateMetadata } from '@/utils/template-utils'
 
 /** Options for generating the `llms-full.txt` file. */
@@ -53,16 +52,14 @@ async function sortFilesBySidebar(
 ): Promise<PreparedFile[]> {
 	const flatSidebar = flattenSidebarConfig(sidebar)
 	const sidebarPaths = await collectPathsFromSidebarItems(flatSidebar)
+	const findFile = createSidebarFileLookup(files)
 
 	const ordered: PreparedFile[] = []
 	const seen = new Set<string>()
 
 	// Walk sidebar paths in order and pick matching files
 	for (const sidebarPath of sidebarPaths) {
-		const match = files.find((file) => {
-			const relativePath = `/${transformToPosixPath(stripExtPosix(file.path))}`
-			return isPathMatch(relativePath, sidebarPath)
-		})
+		const match = findFile(sidebarPath)
 
 		if (match && !seen.has(match.path)) {
 			ordered.push(match)

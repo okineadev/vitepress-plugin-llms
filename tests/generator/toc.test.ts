@@ -2,7 +2,13 @@ import type { DefaultTheme } from 'vitepress'
 
 import { beforeEach, describe, expect, it } from 'bun:test'
 
-import { generateTOC, generateTOCLink, isPathMatch, normalizeLinkPath } from '@/generator/toc'
+import {
+	createSidebarFileLookup,
+	generateTOC,
+	generateTOCLink,
+	isPathMatch,
+	normalizeLinkPath,
+} from '@/generator/toc'
 
 import mockedLogger from '../mocks/utils/logger'
 import {
@@ -37,6 +43,56 @@ describe('generateTOC', () => {
 		expect(await generateTOC(preparedFilesSample.slice(1), {})).toBe(
 			'## Table of Contents\n\n- [Getting started](/test/getting-started.md): Instructions on how to get started with the tool\n- [Quickstart](/test/quickstart.md): Instructions for quick project initialization\n- [Some other section](/test/other.md)\n',
 		)
+	})
+
+	it('uses the first matching page for repeated links and treats all its aliases as listed', async () => {
+		const files = [
+			{ ...fooMdSample, path: 'guide/index.md', title: 'First' },
+			{ ...fooMdSample, path: 'guide.md', title: 'Second' },
+			fooMdSample,
+		]
+		const toc = await generateTOC(files, {
+			sidebarConfig: [{ items: [{ link: '/guide' }, { link: '/guide/index.html' }], text: 'Guide' }],
+		})
+
+		expect(toc).toMatchInlineSnapshot(`
+		  "## Guide
+
+		  - [First](/guide/index.md)
+		  - [First](/guide/index.md)
+
+		  ## Other
+
+		  - [Title](/foo.md)
+		  "
+		`)
+	})
+
+	it('resolves nested sections using their own base', async () => {
+		const files = [fooMdSample, { ...fooMdSample, path: 'guide/foo.md', title: 'Guide page' }]
+		const toc = await generateTOC(files, {
+			base: '/docs/',
+			includeUnlistedPages: false,
+			sidebarConfig: [
+				{
+					base: '/guide/',
+					items: [{ link: 'foo' }, { items: [{ link: 'foo' }], text: 'Nested' }],
+					text: 'Guide',
+				},
+			],
+		})
+
+		expect(toc).toMatchInlineSnapshot(`
+		  "## Guide
+
+		  - [Guide page](/docs/guide/foo.md)
+
+		  ### Nested
+
+		  - [Title](/guide/foo.md)
+
+		  "
+		`)
 	})
 
 	it.serial('organizes TOC based on sidebar configuration', async () => {
@@ -366,6 +422,30 @@ describe('generateTOCLink', () => {
 			relativePath: `${outDir}/path`,
 		})
 		expect(result).toBe(`- [Title](${sampleDomain}/${outDir}/path.md)\n`)
+	})
+})
+
+describe('createSidebarFileLookup', () => {
+	it('matches a base index and respects path segment boundaries', () => {
+		const index = { ...fooMdSample, path: 'index.md' }
+		const findFile = createSidebarFileLookup([index, fooMdSample])
+		expect(findFile('/docs', '/docs/')).toBe(index)
+		expect(findFile('/docs/foo.md', '/docs')).toBe(fooMdSample)
+		expect(findFile('/docs-extra/foo', '/docs')).toBeUndefined()
+	})
+
+	it('normalizes a parent segment after applying the base', () => {
+		const parent = { ...fooMdSample, path: '../foo.md' }
+		const findFile = createSidebarFileLookup([parent, fooMdSample])
+		expect(findFile('/foo', '/docs/')).toBe(parent)
+		expect(findFile('/docs/foo', '/docs/')).toBe(fooMdSample)
+	})
+
+	it('keeps the first match when a remaining .md suffix is omitted', () => {
+		const first = { ...fooMdSample, path: 'foo.md/index.md' }
+		const findFile = createSidebarFileLookup([first, fooMdSample])
+		expect(findFile('/foo', '/docs/')).toBeUndefined()
+		expect(findFile('/docs/foo', '/docs/')).toBe(first)
 	})
 })
 

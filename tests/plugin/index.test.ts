@@ -1,7 +1,7 @@
 import type { ViteDevServer } from 'vite'
-import type { Plugin } from 'vitepress'
+import type { HeadConfig, Plugin, TransformContext } from 'vitepress'
 
-// Spell-checker:words awesomeproject myproject otherdocs
+// Spell-checker:words awesomeproject describedby myproject otherdocs
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
 
 import mockedFs from '../mocks/fs'
@@ -371,6 +371,35 @@ This is a test page.`
 				path.resolve(mockConfig.vitepress.outDir, 'guide.md'),
 				'---\nurl: /guide.md\n---\n# Some cool stuff\n',
 			)
+		})
+
+		it('adds Markdown discovery links only for generated pages and preserves existing head entries', async () => {
+			plugin = llmstxt({ ignoreFilesPerOutput: { pages: ['private.md'] } })
+			const existing: HeadConfig = ['meta', { name: 'existing' }]
+			mockConfig.vitepress.transformHead = async (): Promise<HeadConfig[]> => [existing]
+			// @ts-expect-error
+			plugin[1].configResolved(mockConfig)
+			await Promise.all(
+				['index.md', 'guide/index.md', 'private.md'].map(async (page): Promise<void> => {
+					// @ts-expect-error
+					await plugin[0].transform(fakeMarkdownDocument, path.join(workDir, page))
+				}),
+			)
+			// @ts-expect-error
+			await plugin[1].generateBundle()
+
+			const head = async (page: string): Promise<HeadConfig[]> =>
+				(await mockConfig.vitepress.transformHead?.({
+					page,
+					siteData: { base: '/docs/' },
+				} as TransformContext)) ?? []
+			const description: HeadConfig = ['link', { href: '/docs/llms.txt', rel: 'describedby' }]
+			expect(await head('guide/index.md')).toEqual([
+				existing,
+				['link', { href: '/docs/guide.md', rel: 'alternate', type: 'text/markdown' }],
+				description,
+			])
+			expect(await head('private.md')).toEqual([existing, description])
 		})
 
 		it('should ignore files specified in ignoreFiles option', async () => {

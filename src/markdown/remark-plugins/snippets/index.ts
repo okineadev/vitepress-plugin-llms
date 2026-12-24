@@ -10,8 +10,6 @@ import processIncludes from './includes'
 import { includesRE, snippetRE } from './patterns'
 import processSnippets from './snippets'
 
-export type { IncludeOptions }
-
 /** Remark plugin for markdown file inclusion and code snippets (VitePress-style) */
 // oxlint-disable-next-line jsdoc/require-returns
 function remarkInclude({ srcDir }: IncludeOptions) {

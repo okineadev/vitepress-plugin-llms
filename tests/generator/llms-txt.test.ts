@@ -61,6 +61,46 @@ describe('generateLLMsTxt', () => {
 		expect(llmsTxt).not.toContain('/docs/')
 	})
 
+	it.serial('adds a Base URL for relative links when domain is not configured', async () => {
+		const llmsTxt = await generateLLMsTxt(preparedFilesSample.slice(1), {
+			baseUrl: 'https://example.com/docs',
+			indexMdFile: matter(fakeIndexMd),
+			templateVariables: {},
+			vitepressConfig: {},
+		})
+
+		expect(llmsTxt).toContain('Base URL: https://example.com/docs/')
+		expect(llmsTxt).toContain('](/test/getting-started.md)')
+	})
+
+	it.serial('does not add a Base URL when domain is configured', async () => {
+		const llmsTxt = await generateLLMsTxt(preparedFilesSample.slice(1), {
+			baseUrl: 'https://example.com/docs',
+			domain: 'https://example.com',
+			indexMdFile: matter(fakeIndexMd),
+			templateVariables: {},
+			vitepressConfig: {},
+		})
+
+		expect(llmsTxt).not.toContain('Base URL:')
+		expect(llmsTxt).toContain('](https://example.com/test/getting-started.md)')
+	})
+
+	it.serial('uses sitemap.hostname as the default Base URL', async () => {
+		const llmsTxt = await generateLLMsTxt(preparedFilesSample.slice(1), {
+			indexMdFile: matter(fakeIndexMd),
+			templateVariables: {},
+			vitepressConfig: {
+				sitemap: {
+					hostname: 'https://example.com/',
+				},
+			},
+		})
+
+		expect(llmsTxt).toContain('Base URL: https://example.com')
+		expect(llmsTxt).toContain('Base URL: https://example.com/')
+	})
+
 	it.serial('works correctly with a custom template', async () => {
 		expect(
 			await generateLLMsTxt(preparedFilesSample.slice(1), {

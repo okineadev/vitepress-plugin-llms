@@ -4,9 +4,9 @@ export const defaultLLMsTxtTemplate = `\
 
 {description}
 
-{details}
+{baseUrl}
 
-## Table of Contents
+{details}
 
 {toc}`
 

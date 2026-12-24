@@ -22,7 +22,7 @@ const logWarn = mockedLogger.default.warn
 
 describe('generateTOC', () => {
 	it('generates a table of contents', async () => {
-		expect(await generateTOC([fooMdSample], {})).toBe('- [Title](/foo.md)\n')
+		expect(await generateTOC([fooMdSample], {})).toBe('## Table of Contents\n\n- [Title](/foo.md)\n')
 	})
 
 	it('correctly attaches the domain', async () => {
@@ -30,12 +30,12 @@ describe('generateTOC', () => {
 			await generateTOC([fooMdSample], {
 				domain: sampleDomain,
 			}),
-		).toBe(`- [Title](${sampleDomain}/foo.md)\n`)
+		).toBe(`## Table of Contents\n\n- [Title](${sampleDomain}/foo.md)\n`)
 	})
 
 	it('correctly generates TOC with link descriptions', async () => {
 		expect(await generateTOC(preparedFilesSample.slice(1), {})).toBe(
-			'- [Getting started](/test/getting-started.md): Instructions on how to get started with the tool\n- [Quickstart](/test/quickstart.md): Instructions for quick project initialization\n- [Some other section](/test/other.md)\n',
+			'## Table of Contents\n\n- [Getting started](/test/getting-started.md): Instructions on how to get started with the tool\n- [Quickstart](/test/quickstart.md): Instructions for quick project initialization\n- [Some other section](/test/other.md)\n',
 		)
 	})
 
@@ -100,9 +100,9 @@ describe('generateTOC', () => {
 		})
 
 		// The empty section should not appear in the TOC
-		expect(toc).not.toContain('### Empty Section')
+		expect(toc).not.toContain('## Empty Section')
 		// But the non-empty section should still be there
-		expect(toc).toContain('### Test Section')
+		expect(toc).toContain('## Test Section')
 	})
 
 	it('does not generate nested empty sections', async () => {
@@ -132,12 +132,77 @@ describe('generateTOC', () => {
 		})
 
 		// The empty parent section should not appear
-		expect(toc).not.toContain('### API')
+		expect(toc).not.toContain('## API')
 		// Nested empty sections should not appear
-		expect(toc).not.toContain('#### Components')
-		expect(toc).not.toContain('#### Interfaces')
+		expect(toc).not.toContain('## Components')
+		expect(toc).not.toContain('## Interfaces')
 		// But the non-empty section should still be there
-		expect(toc).toContain('### Test Section')
+		expect(toc).toContain('## Test Section')
+	})
+
+	it('combines a parent and its only nested sidebar group into one H2 section', async () => {
+		const nestedSidebar: DefaultTheme.Sidebar = [
+			{
+				items: [
+					{
+						items: [{ link: '/test/getting-started', text: 'Getting Started' }],
+						text: 'Guides',
+					},
+				],
+				text: 'Documentation',
+			},
+		]
+
+		const toc = await generateTOC(preparedFilesSample.slice(1), {
+			includeUnlistedPages: false,
+			sidebarConfig: nestedSidebar,
+		})
+
+		expect(toc).toContain('## Documentation / Guides')
+		expect(toc).toContain('- [Getting started](/test/getting-started.md)')
+		expect(toc).not.toMatch(/^#{3,} /mu)
+		expect(toc).not.toMatch(/^## Documentation\n/mu)
+	})
+
+	it('increments heading depth for multiple nested sidebar groups', async () => {
+		const nestedSidebar: DefaultTheme.Sidebar = [
+			{
+				items: [
+					{
+						items: [
+							{
+								items: [{ link: '/test/getting-started', text: 'Basic setup' }],
+								text: 'Installation',
+							},
+							{
+								items: [{ link: '/test/quickstart', text: 'Advanced setup' }],
+								text: 'Running',
+							},
+						],
+						text: 'Getting Started',
+					},
+					{
+						items: [
+							{
+								items: [{ link: '/test/other', text: 'Setup issue' }],
+								text: 'Troubleshooting',
+							},
+						],
+						text: 'FAQ',
+					},
+				],
+			},
+		]
+
+		const toc = await generateTOC(preparedFilesSample.slice(1), {
+			includeUnlistedPages: false,
+			sidebarConfig: nestedSidebar,
+		})
+
+		expect(toc).toContain('## Getting Started\n\n### Installation')
+		expect(toc).toContain('### Running')
+		expect(toc).toContain('## FAQ / Troubleshooting')
+		expect(toc).not.toMatch(/^#{4,} /mu)
 	})
 
 	it('does not generate sections with non-matching files', async () => {
@@ -161,9 +226,9 @@ describe('generateTOC', () => {
 		})
 
 		// The section with non-matching files should not appear
-		expect(toc).not.toContain('### Non-matching Section')
+		expect(toc).not.toContain('## Non-matching Section')
 		// But the section with matching files should still be there
-		expect(toc).toContain('### Test Section')
+		expect(toc).toContain('## Test Section')
 	})
 
 	describe('ignorePatterns', () => {
@@ -191,8 +256,8 @@ describe('generateTOC', () => {
 				sidebarConfig: sidebarWithIgnoredLinks,
 			})
 
-			expect(toc).not.toContain('### API Reference')
-			expect(toc).toContain('### Guide')
+			expect(toc).not.toContain('## API Reference')
+			expect(toc).toContain('## Guide')
 			expect(logWarn).not.toHaveBeenCalled()
 		})
 
@@ -220,7 +285,7 @@ describe('generateTOC', () => {
 				sidebarConfig: sampleObjectVitePressSidebar,
 			})
 
-			expect(toc).toContain('### Other')
+			expect(toc).toContain('## Other')
 			expect(toc).toContain('- [Some other section](/test/other.md)')
 		})
 
@@ -230,9 +295,9 @@ describe('generateTOC', () => {
 				sidebarConfig: sampleObjectVitePressSidebar,
 			})
 
-			expect(toc).not.toContain('### Other')
-			expect(toc).toContain('### Getting Started')
-			expect(toc).toContain('### API Reference')
+			expect(toc).not.toContain('## Other')
+			expect(toc).toContain('## Getting Started')
+			expect(toc).toContain('## API Reference')
 		})
 
 		it('does not include unlisted pages when all files are already covered by the sidebar', async () => {
@@ -252,8 +317,8 @@ describe('generateTOC', () => {
 				sidebarConfig: sidebarWithAllFiles,
 			})
 
-			expect(toc).not.toContain('### Other')
-			expect(toc).toContain('### All files')
+			expect(toc).not.toContain('## Other')
+			expect(toc).toContain('## All files')
 		})
 	})
 

@@ -24,6 +24,13 @@ interface TemplateVariables {
 	 */
 	details?: string
 
+	/**
+	 * The optional Base URL declared by the llms.txt v2.1 specification.
+	 *
+	 * @example 'Base URL: https://example.com/'
+	 */
+	baseUrl?: string
+
 	// Spell-checker:disable
 	/**
 	 * An automatically generated **T**able **O**f **C**ontents.
@@ -46,7 +53,8 @@ export interface LlmstxtSettings extends TemplateVariables {
 	 *
 	 * ---
 	 *
-	 * Domain attachment is not yet agreed upon (since it depends on the AI whether it can resolve the relative paths that are currently there), but if you want you can add it
+	 * @deprecated Since llms.txt v2.1, prefer {@link LlmstxtSettings.baseUrl | `baseUrl`} and relative URLs.
+	 * The Base URL convention avoids repeating the same origin in every link.
 	 *
 	 * ℹ️ **Note**: Domain cannot end with `/`.
 	 *
@@ -64,6 +72,20 @@ export interface LlmstxtSettings extends TemplateVariables {
 	 * llmstxt({ domain: 'https://example.com' })
 	 */
 	domain?: string
+
+	/**
+	 * Base URL used by llms.txt v2.1 parsers to resolve relative links.
+	 *
+	 * This is emitted as a standalone `Base URL:` line only when {@link LlmstxtSettings.domain | `domain`} is not set.
+	 * A trailing `/` is added automatically.
+	 * If omitted, it falls back to `vitepressConfig.sitemap.hostname`.
+	 *
+	 * @example
+	 * llmstxt({ baseUrl: 'https://example.com/docs' })
+	 *
+	 * @see https://llmstxt.org/changes.html#v2.1-november-2026
+	 */
+	baseUrl?: string
 
 	/**
 	 * Indicates whether to generate the `llms.txt` file, which contains a list of sections with corresponding links.
@@ -276,8 +298,6 @@ export interface LlmstxtSettings extends TemplateVariables {
 	 * > {description}
 	 *
 	 * {details}
-	 *
-	 * ## Table of Contents
 	 *
 	 * {toc}
 	 * ```

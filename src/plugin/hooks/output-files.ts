@@ -51,6 +51,7 @@ async function generateContent(
 				...commonOptions,
 				LLMsTxtTemplate: settings.customLLMsTxtTemplate,
 				base: config.base,
+				baseUrl: settings.baseUrl,
 				ignorePatterns,
 				includeUnlistedPages: settings.includeUnlistedPages,
 				indexMdFile,

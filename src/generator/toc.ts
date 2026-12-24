@@ -229,28 +229,42 @@ interface SectionContent {
 	nestedSections: string[]
 }
 
+interface AssembleSectionTOCOptions {
+	sectionText: string | undefined
+	depth: number
+	content: SectionContent
+	includeHeader: boolean
+}
+
 /**
  * Assembles the final TOC string from a section header, leaf links, and nested sub-sections.
  *
- * @param sectionText - Section title
- * @param depth - Header depth level
- * @param content - Flat link list and nested section strings that form the section body
+ * @param options - Options for assembling the section TOC.
+ * @param options.sectionText - Section title.
+ * @param options.depth - Header depth level.
+ * @param options.content - Flat link list and nested section strings that form the section body.
+ * @param options.includeHeader - Whether to include the section header.
  * @returns Final TOC string
  */
-function assembleSectionTOC(sectionText: string | undefined, depth: number, content: SectionContent): string {
+function assembleSectionTOC({
+	sectionText,
+	depth,
+	content,
+	includeHeader,
+}: AssembleSectionTOCOptions): string {
 	const { linkItems, nestedSections } = content
-	const hasContent = linkItems.length > 0 || nestedSections.length > 0
-	if (!hasContent) {
+	if (linkItems.length === 0 && nestedSections.length === 0) {
 		return ''
 	}
 
-	return buildHeader(sectionText, depth) + buildContent(linkItems, nestedSections)
+	return (includeHeader ? buildHeader(sectionText, depth) : '') + buildContent(linkItems, nestedSections)
 }
 
 interface ResolveNestedSectionsOptions {
 	sectionBase: string
 	base: string
 	depth: number
+	headingPrefix?: string
 	domain?: LlmstxtSettings['domain']
 	linksExtension?: LinksExtension | undefined
 	ignorePatterns?: IgnorePatterns
@@ -277,7 +291,7 @@ async function resolveNestedSections(
 	preparedFiles: PreparedFile[],
 	options: ResolveNestedSectionsOptions,
 ): Promise<string[]> {
-	const { sectionBase, base, depth, domain, linksExtension, ignorePatterns } = options
+	const { sectionBase, base, depth, domain, headingPrefix, linksExtension, ignorePatterns } = options
 
 	const nestedItems = items.filter(
 		(item): item is DefaultTheme.SidebarItem & { items: DefaultTheme.SidebarItem[] } =>
@@ -290,9 +304,9 @@ async function resolveNestedSections(
 			processSidebarSection(item, preparedFiles, {
 				// oxlint-disable-next-line typescript/no-unnecessary-condition
 				base: item.base ?? sectionBase ?? base ?? '',
-				// Increase depth for nested sections to maintain proper heading levels
-				depth: depth + 1,
+				depth,
 				domain,
+				headingPrefix,
 				ignorePatterns,
 				linksExtension,
 			}),
@@ -307,6 +321,7 @@ interface ProcessSidebarSectionOptions {
 	linksExtension?: LinksExtension | undefined
 	depth?: number
 	base?: string
+	headingPrefix?: string
 	ignorePatterns?: IgnorePatterns
 }
 
@@ -325,6 +340,7 @@ interface ProcessSidebarSectionOptions {
  * @param options.base - Base path used for resolving relative links
  * @returns A markdown-formatted TOC string for the section, or empty string if no content
  */
+// oxlint-disable-next-line max-lines-per-function
 async function processSidebarSection(
 	section: DefaultTheme.SidebarItem,
 	preparedFiles: PreparedFile[],
@@ -338,32 +354,45 @@ async function processSidebarSection(
 		domain,
 		linksExtension,
 		// oxlint-disable-next-line no-magic-numbers
-		depth = 3,
+		depth = 2,
 		base = '',
+		headingPrefix,
 		ignorePatterns,
 	} = options
 
 	const sectionBase = section.base ?? ''
 
-	const [linkItems, nonEmptyNestedSections] = await Promise.all([
-		resolveLeafItems(section.items, preparedFiles, {
-			base,
-			domain,
-			ignorePatterns,
-			linksExtension,
-			sectionBase,
-		}),
-		resolveNestedSections(section.items, preparedFiles, {
-			base,
-			depth,
-			domain,
-			ignorePatterns,
-			linksExtension,
-			sectionBase,
-		}),
-	])
+	const linkItems = await resolveLeafItems(section.items, preparedFiles, {
+		base,
+		domain,
+		ignorePatterns,
+		linksExtension,
+		sectionBase,
+	})
+	const nestedItems = section.items.filter(
+		(item): item is DefaultTheme.SidebarItem & { items: DefaultTheme.SidebarItem[] } =>
+			Array.isArray(item.items) && item.items.length > 0,
+	)
+	const collapseIntoChild = linkItems.length === 0 && section.items.length === 1 && nestedItems.length === 1
+	const sectionHeading = [headingPrefix, section.text].filter(Boolean).join(' / ')
+	const nonEmptyNestedSections = await resolveNestedSections(section.items, preparedFiles, {
+		base,
+		depth: collapseIntoChild || section.text === undefined ? depth : depth + 1,
+		domain,
+		headingPrefix: collapseIntoChild ? sectionHeading : undefined,
+		ignorePatterns,
+		linksExtension,
+		sectionBase,
+	})
 
-	return assembleSectionTOC(section.text, depth, { linkItems, nestedSections: nonEmptyNestedSections })
+	return collapseIntoChild
+		? buildContent(linkItems, nonEmptyNestedSections)
+		: assembleSectionTOC({
+				content: { linkItems, nestedSections: nonEmptyNestedSections },
+				depth,
+				includeHeader: sectionHeading !== '',
+				sectionText: sectionHeading,
+			})
 }
 
 /** Options for generating a Table of Contents (TOC). */
@@ -469,7 +498,7 @@ async function generateSectionTOC({
 }: GenerateSectionTOCOptions): Promise<string> {
 	const results = await Promise.all(
 		sections.map(async (section) =>
-			processSidebarSection(section, files, { base, depth: 3, domain, ignorePatterns, linksExtension }),
+			processSidebarSection(section, files, { base, depth: 2, domain, ignorePatterns, linksExtension }),
 		),
 	)
 
@@ -532,7 +561,7 @@ async function generateUnlistedPagesSectionTOC({
 
 	const entries = await generateFileEntries(unsortedFiles, { base, domain, linksExtension })
 
-	return `### Other\n\n${entries.join('')}`
+	return `## Other\n\n${entries.join('')}`
 }
 
 /**
@@ -633,5 +662,5 @@ export async function generateTOC(
 
 	const entries = await generateFileEntries(filteredFiles, { base, domain, linksExtension })
 
-	return entries.join('')
+	return entries.length > 0 ? `## Table of Contents\n\n${entries.join('')}` : ''
 }

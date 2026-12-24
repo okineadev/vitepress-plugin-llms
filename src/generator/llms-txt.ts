@@ -35,6 +35,9 @@ export interface GenerateLLMsTxtOptions {
 	/** The base domain for the generated links. */
 	domain?: LlmstxtSettings['domain']
 
+	/** Base URL used to resolve relative links in llms.txt v2.1. */
+	baseUrl?: LlmstxtSettings['baseUrl']
+
 	/** The link extension for generated links. */
 	linksExtension?: LinksExtension | undefined
 
@@ -57,12 +60,11 @@ export interface GenerateLLMsTxtOptions {
 	ignorePatterns?: IgnorePatterns
 }
 
-function resolveTemplateVariables({
-	indexMdFile,
-	templateVariables = {},
-	vitepressConfig,
-}: GenerateLLMsTxtOptions): NonNullable<LlmstxtSettings['customTemplateVariables']> {
-	const variables = { ...templateVariables }
+const resolveTitle = (
+	variables: NonNullable<LlmstxtSettings['customTemplateVariables']>,
+	indexMdFile: GrayMatterFile<Input>,
+	vitepressConfig: GenerateLLMsTxtOptions['vitepressConfig'],
+): void => {
 	variables['title'] ??=
 		// oxlint-disable-next-line typescript/no-unsafe-member-access
 		indexMdFile.data['hero']?.name ??
@@ -71,20 +73,62 @@ function resolveTemplateVariables({
 		vitepressConfig.titleTemplate ??
 		extractTitle(indexMdFile) ??
 		'LLMs Documentation'
+}
+
+const resolveDescription = (
+	variables: NonNullable<LlmstxtSettings['customTemplateVariables']>,
+	indexMdFile: GrayMatterFile<Input>,
+	vitepressConfig: GenerateLLMsTxtOptions['vitepressConfig'],
+): void => {
 	variables['description'] ??=
 		// oxlint-disable-next-line typescript/no-unsafe-member-access
 		indexMdFile.data['hero']?.text ??
 		vitepressConfig.description ??
 		indexMdFile.data['description'] ??
 		indexMdFile.data['titleTemplate']
+
 	if (typeof variables['description'] === 'string') {
 		variables['description'] = `> ${variables['description']}`
 	}
+}
+
+const resolveDetails = (
+	variables: NonNullable<LlmstxtSettings['customTemplateVariables']>,
+	indexMdFile: GrayMatterFile<Input>,
+): void => {
 	variables['details'] ??=
 		// oxlint-disable-next-line typescript/no-unsafe-member-access
 		indexMdFile.data['hero']?.['tagline'] ??
 		indexMdFile.data['tagline'] ??
 		(variables['description'] === undefined && 'This file contains links to all documentation sections.')
+}
+
+const resolveBaseUrl = (
+	variables: NonNullable<LlmstxtSettings['customTemplateVariables']>,
+	baseUrl: string | undefined,
+	hostname: string | undefined,
+): void => {
+	const resolvedBaseUrl = baseUrl ?? hostname
+	variables['baseUrl'] ??=
+		typeof resolvedBaseUrl === 'string' && resolvedBaseUrl.trim().length > 0
+			? `Base URL: ${resolvedBaseUrl.trim().replace(/\/+$/u, '')}/`
+			: undefined
+}
+
+const resolveTemplateVariables = ({
+	indexMdFile,
+	templateVariables = {},
+	vitepressConfig,
+	domain,
+	baseUrl,
+}: GenerateLLMsTxtOptions): NonNullable<LlmstxtSettings['customTemplateVariables']> => {
+	const variables = { ...templateVariables }
+	resolveTitle(variables, indexMdFile, vitepressConfig)
+	resolveDescription(variables, indexMdFile, vitepressConfig)
+	resolveDetails(variables, indexMdFile)
+	if (domain === undefined) {
+		resolveBaseUrl(variables, baseUrl, vitepressConfig.sitemap?.hostname)
+	}
 	return variables
 }
 
@@ -112,6 +156,7 @@ export async function generateLLMsTxt(
 		vitepressConfig,
 		base = vitepressConfig.base,
 		domain,
+		baseUrl,
 		sidebar,
 		directoryFilter,
 		includeUnlistedPages,
@@ -120,7 +165,13 @@ export async function generateLLMsTxt(
 ): Promise<string> {
 	clearGrayMatterCache()
 
-	const variables = resolveTemplateVariables({ indexMdFile, templateVariables, vitepressConfig })
+	const variables = resolveTemplateVariables({
+		baseUrl,
+		domain,
+		indexMdFile,
+		templateVariables,
+		vitepressConfig,
+	})
 
 	variables['toc'] ??= await generateTOC(preparedFiles, {
 		base,

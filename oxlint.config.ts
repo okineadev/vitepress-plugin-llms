@@ -130,6 +130,10 @@ export default defineConfig({
 				natural: true,
 			},
 		],
+		'typescript/no-deprecated': [
+			'warn',
+			{ allow: [{ from: 'file', name: 'domain', path: 'src/types.d.ts' }] },
+		],
 		'typescript/no-non-null-assertion': 'off',
 		'typescript/non-nullable-type-assertion-style': 'off',
 		'typescript/prefer-readonly-parameter-types': ['off'],

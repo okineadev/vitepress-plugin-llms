@@ -7,6 +7,7 @@ import {
 } from '@/generator/llms-full-txt'
 
 import {
+	fooMdSample,
 	preparedFilesSample,
 	preparedFilesWithCommonPrefixSample,
 	sampleDomain,
@@ -16,6 +17,16 @@ import {
 } from '../resources'
 
 describe('generateLLMsFullTxt', () => {
+	it('keeps the first alias in sidebar order and appends the remaining pages once', async () => {
+		const first = { ...fooMdSample, path: 'guide/index.md' }
+		const second = { ...fooMdSample, path: 'guide.md' }
+		const result = await generateLLMsFullTxt([fooMdSample, first, second], {
+			sidebar: [{ items: [{ link: '/guide.html' }, { link: '/guide/index.md' }] }],
+		})
+
+		expect(result).toBe(await generateLLMsFullTxt([first, fooMdSample, second], {}))
+	})
+
 	it.serial('generates a `llms-full.txt` file', async () => {
 		expect(await generateLLMsFullTxt(preparedFilesSample.slice(1), {})).toMatchSnapshot()
 	})

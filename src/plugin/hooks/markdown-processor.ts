@@ -19,7 +19,9 @@ function createMarkdownProcessor(
 		.use(remarkInclude({ srcDir: workDir }))
 		.use(remarkPlease('unwrap', 'llm-only'))
 		.use(remarkPlease('remove', 'llm-exclude'))
-		.use(remarkReplaceImageUrls(imageMap))
+	if (imageMap.size > 0) {
+		processor.use(remarkReplaceImageUrls(imageMap))
+	}
 	if (stripHTML) {
 		processor.use(() => (tree): Node => {
 			remove(tree, { type: 'html' })

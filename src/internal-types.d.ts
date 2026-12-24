@@ -55,10 +55,6 @@ declare module 'vitepress' {
 /** Represents the link extension options for generated links. */
 export type LinksExtension = '.md' | '.html'
 
-export type NotUndefined<T> = {
-	[K in keyof T]-?: Exclude<T[K], undefined>
-}
-
 // Export type DeepReadonly<T> = T extends (...args: unknown) => unknown
 // 	? T
 // 	: T extends unknown[]

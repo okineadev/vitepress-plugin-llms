@@ -12,6 +12,20 @@ describe('remarkPlease', () => {
 		remarkProcessor = remark()
 	})
 
+	it('removes paragraphs emptied by inline tags without skipping adjacent content', async () => {
+		remarkProcessor.use(remarkPlease('unwrap', 'llm-only')).use(remarkPlease('remove', 'llm-exclude'))
+		const input = [
+			'Before',
+			'<llm-exclude>**hidden**</llm-exclude>',
+			'<llm-only>**keep**</llm-only>',
+			'After',
+		].join('\n>\n> ')
+
+		expect(String(await remarkProcessor.process(`> ${input}`))).toBe(
+			'> Before\n>\n> **keep**\n>\n> After\n',
+		)
+	})
+
 	it('handles repeated inline tags inside list items', async () => {
 		remarkProcessor.use(remarkPlease('remove', 'llm-exclude'))
 		const input = '- A<llm-exclude>one</llm-exclude>B<llm-exclude>two</llm-exclude>C\n- D'

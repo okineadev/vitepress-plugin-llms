@@ -10,8 +10,9 @@ type HtmlVisitorArgs = NotUndefined<Parameters<BuildVisitor<Root, 'html'>>>
 
 interface PluginContext {
 	intent: 'remove' | 'unwrap'
-	tag: string
 	fullTagRx: RegExp
+	openTagRx: RegExp
+	closeTagRx: RegExp
 }
 
 interface NodePosition {
@@ -21,29 +22,30 @@ interface NodePosition {
 }
 
 function handleFullTag(ctx: PluginContext, pos: NodePosition): boolean {
-	if (!ctx.fullTagRx.test(pos.node.value)) {
+	const match = ctx.fullTagRx.exec(pos.node.value)
+	if (!match) {
 		return false
 	}
 	if (ctx.intent === 'remove') {
 		pos.parent.children.splice(pos.index, 1)
-	} else {
-		const match = pos.node.value.match(ctx.fullTagRx)
-		if (typeof match?.[1] === 'string') {
-			pos.node.value = match[1].trim()
-		}
+	} else if (typeof match[1] === 'string') {
+		pos.node.value = match[1].trim()
 	}
 	return true
 }
 
 function findClosingTag(ctx: PluginContext, pos: NodePosition): number {
-	return pos.parent.children.findIndex(
-		(node, index) =>
-			index > pos.index && node.type === 'html' && tagRegex(ctx.tag, 'closed').test(node.value),
-	)
+	for (let index = pos.index + 1; index < pos.parent.children.length; index += 1) {
+		const node = pos.parent.children[index]
+		if (node?.type === 'html' && ctx.closeTagRx.test(node.value)) {
+			return index
+		}
+	}
+	return -1
 }
 
 function handleSplitTag(ctx: PluginContext, pos: NodePosition): void {
-	if (!tagRegex(ctx.tag, 'open').test(pos.node.value)) {
+	if (!ctx.openTagRx.test(pos.node.value)) {
 		return
 	}
 	const closeIndex = findClosingTag(ctx, pos)
@@ -78,9 +80,14 @@ function removeEmptyParagraphs(tree: Root): void {
 }
 
 function remarkPlease(intent: 'remove' | 'unwrap', tag: string) {
+	const ctx: PluginContext = {
+		closeTagRx: tagRegex(tag, 'closed'),
+		fullTagRx: fullTagRegex(tag),
+		intent,
+		openTagRx: tagRegex(tag, 'open'),
+	}
 	return () =>
 		(tree: Root): Root => {
-			const ctx: PluginContext = { fullTagRx: fullTagRegex(tag), intent, tag }
 			const nodesToProcess: HtmlVisitorArgs[] = []
 			visit(tree, 'html', (node, index, parent) => {
 				if (parent && typeof index === 'number') {

@@ -12,6 +12,13 @@ describe('remarkPlease', () => {
 		remarkProcessor = remark()
 	})
 
+	it('handles repeated inline tags inside list items', async () => {
+		remarkProcessor.use(remarkPlease('remove', 'llm-exclude'))
+		const input = '- A<llm-exclude>one</llm-exclude>B<llm-exclude>two</llm-exclude>C\n- D'
+
+		expect(String(await remarkProcessor.process(input))).toBe('* ABC\n* D\n')
+	})
+
 	describe('unwrap', () => {
 		it('should unwrap content from a single HTML node', async () => {
 			const testString = '<llm-only>Special text for LLMs</llm-only>'

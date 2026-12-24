@@ -521,9 +521,10 @@ async function generateFileEntries(
  * @returns Files not present in sidebar
  */
 function findUnsortedFiles(files: PreparedFile[], sidebarPaths: string[]): PreparedFile[] {
+	const listed = new Set(sidebarPaths.map((link) => normalizeLinkPath(link)))
 	return files.filter((file) => {
-		const relativePath = `/${transformToPosixPath(stripExtPosix(file.path))}`
-		return !sidebarPaths.some((sidebarPath) => isPathMatch(relativePath, sidebarPath))
+		const relativePath = `/${sidebarFilePath(file)}`
+		return !fileLinkPaths(relativePath).some((key) => listed.has(key))
 	})
 }
 

@@ -45,6 +45,21 @@ describe('generateTOC', () => {
 		)
 	})
 
+	it('uses the first matching page for repeated links and treats all its aliases as listed', async () => {
+		const files = [
+			{ ...fooMdSample, path: 'guide/index.md', title: 'First' },
+			{ ...fooMdSample, path: 'guide.md', title: 'Second' },
+			fooMdSample,
+		]
+		const toc = await generateTOC(files, {
+			sidebarConfig: [{ items: [{ link: '/guide' }, { link: '/guide/index.html' }], text: 'Guide' }],
+		})
+
+		expect(toc).toBe(
+			'## Guide\n\n- [First](/guide/index.md)\n- [First](/guide/index.md)\n\n## Other\n\n- [Title](/foo.md)\n',
+		)
+	})
+
 	it('resolves nested sections using their own base', async () => {
 		const files = [fooMdSample, { ...fooMdSample, path: 'guide/foo.md', title: 'Guide page' }]
 		const toc = await generateTOC(files, {

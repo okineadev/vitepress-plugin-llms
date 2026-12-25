@@ -44,7 +44,7 @@ export async function generateLLMFriendlyPages(
 				),
 			)
 
-			log.success(`Processed ${file.path}`)
+			log.debug(`Processed ${file.path}`)
 		} catch (error) {
 			// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 			log.error(`Failed to process ${file.path}: ${(error as Error).message}`)

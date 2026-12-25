@@ -85,8 +85,10 @@ async function generateBuildBundle(state: PluginState, bundle: OutputBundle): Pr
 function createBuildPlugin(state: PluginState): Plugin {
 	return {
 		buildStart() {
-			state.mdFiles.clear()
-			log.info('Build started, file collection cleared')
+			if (!state.isSsrBuild) {
+				state.mdFiles.clear()
+				log.info('Build started, file collection cleared')
+			}
 		},
 		configResolved(resolvedConfig) {
 			configureBuild(state, resolvedConfig)

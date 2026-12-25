@@ -20,6 +20,18 @@ const log = {
 	},
 
 	/**
+	 * Logs a debug message when DEBUG is set to 1.
+	 *
+	 * @param message - The message to log.
+	 */
+	debug: (message: string): void => {
+		// oxlint-disable-next-line node/no-process-env
+		if (process.env['DEBUG'] === '1') {
+			console.log(`${logPrefix}  ${message}`)
+		}
+	},
+
+	/**
 	 * Logs a success message to the console.
 	 *
 	 * @param message - The message to log.

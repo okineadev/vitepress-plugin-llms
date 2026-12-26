@@ -79,7 +79,7 @@ jobs:
       - name: 📜 Generate changelog and create GitHub release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bunx gitpaper@^0.0.1 --release
+        run: bunx gitpaper@latest --release
 
       - name: 📦 Publish to NPM Registry
         run: bunx npm@latest publish

@@ -18,11 +18,16 @@ type Middleware = (
 /** Registers the middleware and requests `url` from it, returning the served body or `undefined`. */
 function request(outDir: string, url: string, base = '/'): string | undefined {
 	let middleware: Middleware | undefined
-	const use = (handler: Middleware) => { middleware = handler }
-	configureDevServer({ middlewares: { use } } as unknown as ViteDevServer, {
-		base,
-		vitepress: { outDir },
-	} as unknown as VitePressConfig)
+	const use = (handler: Middleware) => {
+		middleware = handler
+	}
+	configureDevServer(
+		{ middlewares: { use } } as unknown as ViteDevServer,
+		{
+			base,
+			vitepress: { outDir },
+		} as unknown as VitePressConfig,
+	)
 
 	if (!middleware) throw new Error('Expected the dev server to register a middleware')
 	let body: string | undefined
@@ -30,6 +35,7 @@ function request(outDir: string, url: string, base = '/'): string | undefined {
 	return body
 }
 
+// cspell:words руководство начало документы
 describe('dev server middleware', () => {
 	const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'llms-dev-server-'))
 	fs.mkdirSync(path.join(outDir, 'руководство'), { recursive: true })

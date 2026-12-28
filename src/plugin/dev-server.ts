@@ -23,7 +23,7 @@ function configureDevServer(server: ViteDevServer, config: VitePressConfig): voi
 					const base = config.base || '/'
 					// Decode each filename once, keeping the browser's path segments intact.
 					const url = req.url.split('/').map(decodeURIComponent)
-					if (url.some(part => part === '..' || part.includes('/') || part.includes('\\'))) {
+					if (url.some((part) => part === '..' || part.includes('/') || part.includes('\\'))) {
 						return next()
 					}
 					const pathname = url.join('/')

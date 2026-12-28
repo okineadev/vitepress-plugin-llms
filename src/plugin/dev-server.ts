@@ -21,7 +21,13 @@ function configureDevServer(server: ViteDevServer, config: VitePressConfig): voi
 				try {
 					// `req.url` is absolute and includes the site base (e.g. `/base/guide/page.md`), so strip the base before resolving it against the output directory
 					const base = config.base || '/'
-					const urlWithoutBase = req.url.startsWith(base) ? req.url.slice(base.length) : req.url
+					// Decode each filename once, keeping the browser's path segments intact.
+					const url = req.url.split('/').map(decodeURIComponent)
+					if (url.some((part) => part === '..' || part.includes('/') || part.includes('\\'))) {
+						return next()
+					}
+					const pathname = url.join('/')
+					const urlWithoutBase = pathname.startsWith(base) ? pathname.slice(base.length) : pathname
 					const filePath = path.join(config.vitepress.outDir || 'dist', urlWithoutBase)
 					const content = fs.readFileSync(filePath, 'utf8')
 					res.setHeader('Content-Type', 'text/plain; charset=utf-8')

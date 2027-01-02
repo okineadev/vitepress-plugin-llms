@@ -339,4 +339,10 @@ onUnmounted(() => document.removeEventListener('click', handleClickOutside))
 		transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 	}
 }
+
+@media print {
+	.markdown-copy-buttons {
+		display: none;
+	}
+}
 </style>
